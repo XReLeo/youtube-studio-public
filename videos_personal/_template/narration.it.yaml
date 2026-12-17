@@ -1,0 +1,7 @@
+# One beat = one sentence or short idea, with ONE visual change.
+# id is referenced in scenes.py via `with self.beat("id"):`
+# Optional: duration: 4.0  (seconds, overrides the word-count estimate)
+beats:
+  - id: intro-1
+    text: >
+      Testo della prima frase.

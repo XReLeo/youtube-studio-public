@@ -1,0 +1,13 @@
+slug: SLUG
+studio: "STUDIO"         # youtube-studio version (major.minor) this video is made with
+title:
+  it: "TITLE_IT"
+  en: ""
+topic: TOPIC            # fisica | matematica | filosofia
+languages: [it, en]
+status: script          # script -> draft -> recorded -> final -> published
+# Scenes rendered in this order (class names in scenes.py)
+scenes:
+  - Intro
+# Narration speed used to time beats (words/second). Tune after your first recording.
+wps: {it: 2.4, en: 2.5}

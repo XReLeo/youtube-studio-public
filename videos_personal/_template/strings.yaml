@@ -1,0 +1,5 @@
+# On-screen text, per language. In scenes: self.t("key")
+# A plain string (no it/en) is language-neutral.
+title:
+  it: "Titolo"
+  en: "Title"

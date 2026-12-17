@@ -1,0 +1,6 @@
+# Personal settings: copy to config.local.yaml (git-ignored) and adjust.
+
+# Optional: also copy every full render into this folder, e.g. a Google Drive / Dropbox
+# folder synced by its desktop app, to watch drafts on your phone. Remove to disable.
+# Windows + WSL: Drive for desktop on G: is /mnt/g/My Drive/...
+drive_renders: "/mnt/g/My Drive/My videos/_renders"

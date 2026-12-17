@@ -1,0 +1,5 @@
+# English adaptation of narration.it.yaml. SAME ids, same order.
+beats:
+  - id: intro-1
+    text: >
+      First sentence text.

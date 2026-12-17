@@ -1,0 +1,24 @@
+# Renders and caches (always regenerable)
+build/
+out/
+media/
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Each video is its own git repo (<owner>/video-NN-slug), cloned into videos_personal/ or videos_difa/.
+# Only the template and the per-folder rules (CLAUDE.md) live here.
+videos_*/*
+!videos_*/_template/
+!videos_*/CLAUDE.md
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.Zone.Identifier
+
+# Local Claude settings
+.claude/settings.local.json
+config.local.yaml
