@@ -16,6 +16,8 @@ Keys (presentation clickers work: they send PageDown / PageUp):
   Esc  Q                      quit (beats already advanced past are saved)
 
 Beats without narration (silent) advance on their own.
+If the microphone stops or loses audio mid-session, the presenter notices within about a second:
+it drops the takes that may be affected, starts a new recording and asks you to redo from there.
 You can re-record any beat later: run again with --from <id>; new takes replace old ones.
 
 Then `python tools/render.py videos_personal/NN-slug --final` renders every beat exactly as long as
@@ -126,7 +128,15 @@ class Recorder:
     faster than its nominal 48 kHz, so sample counts can't be trusted as time. Every chunk
     logs (wall time, samples so far); fit() gives the true rate, which render.py uses to
     resample the voice and to find each beat's audio.
+
+    health() watches the stream: if the samples stop or arrive much too slowly (the WSLg
+    microphone can stall in the middle of a session), the presenter stops recording there
+    instead of stamping takes that have no audio.
     """
+
+    STALL = 0.75     # s without any audio: stalled
+    WINDOW = 2.0     # s over which the delivery rate is measured
+    SLOW = 0.85      # below this fraction of the nominal rate: audio is being lost
 
     def __init__(self, path: Path, source: str):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -143,9 +153,16 @@ class Recorder:
         self.samples = 0
         self.level = 0.0
         self.anchors: list[tuple[float, int]] = []
+        self.errors: list[str] = []
         self.lock = threading.Lock()
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
+        # ffmpeg's messages must be read as they come: a full pipe would block it, and the audio
+        threading.Thread(target=self._drain, daemon=True).start()
+
+    def _drain(self):
+        for line in self.proc.stderr:
+            self.errors = (self.errors + [line.decode(errors="replace").strip()])[-5:]
 
     def _run(self):
         while True:
@@ -163,10 +180,32 @@ class Recorder:
         """Session time (s), the clock every take is stamped with."""
         return time.monotonic() - self.t0 + LATENCY
 
-    def fit(self) -> dict:
-        """samples ≈ offset + rate * session_time, from the chunk arrival log."""
+    def health(self) -> str | None:
+        """None if audio is arriving at the expected pace, else what is wrong."""
+        now = time.monotonic() - self.t0
+        if self.proc.poll() is not None:
+            return "the recorder stopped" + (f": {self.errors[-1]}" if self.errors else "")
         with self.lock:
-            pts = np.array(self.anchors[::5] or [(0.0, 0)], dtype=np.float64)
+            if not self.anchors:
+                return None
+            t1, n1 = self.anchors[-1]
+            if now - t1 > self.STALL:
+                return f"no audio for {now - t1:.1f} s"
+            if now < self.WINDOW + 1.0:  # let the stream settle first
+                return None
+            k = len(self.anchors) - 1
+            while k > 0 and self.anchors[k][0] > now - self.WINDOW:
+                k -= 1
+            t0, n0 = self.anchors[k]
+        if t1 - t0 > 0.5 * self.WINDOW and (n1 - n0) / (t1 - t0) < self.SLOW * SR:
+            return f"audio arriving at {(n1 - n0) / (t1 - t0) / SR:.0%} of its speed"
+        return None
+
+    def fit(self, until: float | None = None) -> dict:
+        """samples ≈ offset + rate * session_time, from the chunk arrival log (up to `until`)."""
+        with self.lock:
+            pts = [p for p in self.anchors if until is None or p[0] <= until]
+            pts = np.array(pts[::5] or [(0.0, 0)], dtype=np.float64)
         if len(pts) < 50:  # under ~5 s: not enough to measure, trust the nominal rate
             return {"rate": float(SR), "offset": float(pts[-1, 1] - SR * pts[-1, 0])}
         rate, offset = np.polyfit(pts[:, 0], pts[:, 1], 1)
@@ -176,8 +215,9 @@ class Recorder:
         t = time.monotonic()
         while self.samples == 0:
             if self.proc.poll() is not None or time.monotonic() - t > timeout:
-                err = self.proc.stderr.read().decode(errors="replace") if self.proc.poll() is not None else ""
-                sys.exit(f"no audio from the microphone (source '{self.source}'). {err}")
+                time.sleep(0.1)  # let _drain collect ffmpeg's last words
+                sys.exit(f"no audio from the microphone (source '{self.source}'). "
+                         + " ".join(self.errors))
             time.sleep(0.05)
 
     def stop(self):
@@ -239,9 +279,9 @@ class Presenter:
         self.first, self.last = first, last
         self.i = first
         self.data = takes_mod.load(vdir, lang)
-        session = datetime.now().strftime("%Y%m%d-%H%M%S")
-        self.rel = f"takes/{lang}/{session}.wav"
-        self.rec = Recorder(vdir / "audio" / self.rel, source)
+        self.source = source
+        self.alert = ""
+        self.new_session()
         self.recorded_now = 0
 
         pygame.init()
@@ -260,6 +300,45 @@ class Presenter:
         self.t_wall = self.t_audio = 0.0
         self.open_clip()
 
+    def new_session(self):
+        session = datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.rel = f"takes/{self.lang}/{session}.wav"
+        k = 1
+        while (self.vdir / "audio" / self.rel).exists():
+            k += 1
+            self.rel = f"takes/{self.lang}/{session}-{k}.wav"
+        self.rec = Recorder(self.vdir / "audio" / self.rel, self.source)
+
+    def recover(self, why: str) -> bool:
+        """The microphone failed: drop the takes it spoiled, start a new recording, go back."""
+        old, old_rel = self.rec, self.rel
+        good = old.now() - Recorder.WINDOW - Recorder.STALL - 0.5  # audio trusted up to here
+        bad = [bid for bid, t in self.data["beats"].items()
+               if t["file"] == old_rel and t["end"] > good]
+        for bid in bad:
+            del self.data["beats"][bid]
+        self.recorded_now -= len(bad)
+        if any(t["file"] == old_rel for t in self.data["beats"].values()):
+            self.data.setdefault("sessions", {})[old_rel] = old.fit(until=good)
+        else:
+            self.data.get("sessions", {}).pop(old_rel, None)
+        takes_mod.save(self.vdir, self.lang, self.data)
+        old.stop()
+        index = {b["id"]: k for k, b in enumerate(self.beats)}
+        redo = min([index[b] for b in bad if b in index] + [self.i])
+        print(f"\nmicrophone problem at {self.beats[self.i]['id']}: {why}. "
+              f"Dropped {len(bad)} take(s); new recording, redo from {self.beats[redo]['id']}.")
+        try:
+            self.new_session()
+            self.rec.wait_ready()
+        except SystemExit as e:
+            print(e)
+            return False
+        self.goto(redo, play=False)
+        self.state = "ready"
+        self.alert = f"Microphone problem ({why})."
+        return True
+
     # ---------------------------------------------------------- beat control
     def make_clip(self, i):
         b = self.beats[i]
@@ -273,6 +352,7 @@ class Presenter:
         self.prefetch = self.make_clip(self.i + 1) if self.i + 1 <= self.last else None
 
     def start_beat(self):
+        self.alert = ""
         self.state = "play"
         self.t_wall = time.monotonic()
         self.t_audio = self.rec.now()
@@ -393,6 +473,9 @@ class Presenter:
             "done": [f"Done: {self.recorded_now} beats recorded this session.",
                      "Esc to quit,  ← to redo the last beat."],
         }.get(self.state)
+        if overlay and self.alert:
+            overlay = [self.alert, f"Takes after it were dropped; a new recording started. "
+                                   f"Space / → to redo from {b['id']}."]
         if overlay:
             box = pg.Surface((W, 120), pg.SRCALPHA)
             box.fill((0, 0, 0, 190))
@@ -427,6 +510,9 @@ class Presenter:
                         running = self.key(pg.key.name(e.key))
                     elif e.type == pg.MOUSEBUTTONDOWN and e.button == 1 and self.state != "done":
                         running = self.key("space")
+                problem = self.rec.health() if self.state != "done" else None
+                if problem and not self.recover(problem):
+                    break
                 b = self.beats[self.i]
                 if (self.state == "play" and not b["text"]
                         and time.monotonic() - self.t_wall >= b["duration"]):
@@ -437,7 +523,7 @@ class Presenter:
             for c in (self.clip, self.prefetch):
                 if c is not None:
                     c.close()
-            if self.recorded_now:
+            if any(t["file"] == self.rel for t in self.data["beats"].values()):
                 self.data.setdefault("sessions", {})[self.rel] = self.rec.fit()
                 takes_mod.save(self.vdir, self.lang, self.data)
             self.rec.stop()
