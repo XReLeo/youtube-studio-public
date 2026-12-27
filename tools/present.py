@@ -16,7 +16,7 @@ Keys (presentation clickers work: they send PageDown / PageUp):
   Esc  Q                      quit (beats already advanced past are saved)
 
 Beats without narration (silent) advance on their own.
-If the microphone stops or loses audio mid-session, the presenter notices within about a second:
+If the microphone stops or loses audio mid-session, the presenter notices within a few seconds:
 it drops the takes that may be affected, starts a new recording and asks you to redo from there.
 You can re-record any beat later: run again with --from <id>; new takes replace old ones.
 
@@ -134,8 +134,8 @@ class Recorder:
     instead of stamping takes that have no audio.
     """
 
-    STALL = 0.75     # s without any audio: stalled
-    WINDOW = 2.0     # s over which the delivery rate is measured
+    STALL = 2.5      # s without any audio: stalled (under CPU load WSLg delivers in bursts up to ~2 s)
+    WINDOW = 6.0     # s over which the delivery rate is measured
     SLOW = 0.85      # below this fraction of the nominal rate: audio is being lost
 
     def __init__(self, path: Path, source: str):
