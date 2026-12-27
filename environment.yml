@@ -7,4 +7,10 @@ dependencies:
   - pyyaml
   - rich
   - pygame   # tools/present.py
+  - python-sounddevice   # tools/present.py: microphone through the OS audio
+  - scipy
   - pip
+  - pip:
+    # tools/readcheck.py: reading check of recorded takes (local speech recognition).
+    # From pip, not conda-forge: the pip build of ctranslate2 is ~100x faster on CPU.
+    - faster-whisper

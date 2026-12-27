@@ -14,6 +14,7 @@ brand/            shared package: theme (palette, fonts), BeatScene, components,
 tools/
   render.py       render all scenes of a video, concat, cue sheet + .srt, mux voice if present
   present.py      slide-style presenter: author advances beats by key while the mic records
+  readcheck.py    local speech recognition: flags takes not read as written (used by present.py)
   takes.py        recorded takes -> beat timings (BEAT_TIMINGS) + rebuilt voice track
   voice_align.py  one long recording from any app -> the same takes files (cleans it first)
   voice_clean.py  noise, harsh "s", clicks, tone, level, loudness of a voice recording
@@ -68,7 +69,7 @@ conda run -n yt python tools/render.py videos_personal/NN-slug                 #
 conda run -n yt python tools/render.py videos_personal/NN-slug --scene Intro   # one scene only
 conda run -n yt python tools/render.py videos_personal/NN-slug --lang en
 conda run -n yt python tools/render.py videos_personal/NN-slug --final --lang all   # 1080p60 IT+EN
-conda run -n yt python tools/present.py videos_personal/NN-slug [--resume|--scene X|--from id]   # record
+conda run -n yt python tools/present.py videos_personal/NN-slug [--resume|--scene X|--from id|--review]   # record
 conda run -n yt python tools/sheet.py videos_personal/NN-slug/out/<file>.mp4 --every 2.5
 ```
 

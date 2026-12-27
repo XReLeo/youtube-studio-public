@@ -29,8 +29,7 @@ If you aren't sure, ask the department. The rules are collected in [`videos_difa
 
 **Get these ready:**
 
-- a computer with Linux, or Windows with WSL2. A Mac can render, but `present.py` can't record there:
-  use another app to record (step 6)
+- a computer with Linux, macOS, or Windows with WSL2
 - a GitHub account, to keep your video in a private repository of your own
 - Claude Code, which needs a paid Claude subscription or a Claude Console account ([what you need](https://code.claude.com/docs/en/quickstart))
 - a microphone and a quiet room
@@ -150,7 +149,11 @@ python tools/present.py $VIDEO
 python tools/present.py $VIDEO --resume            # continue another day
 ```
 
-`R` repeats the current sentence, `←` goes back to the previous one, `Esc` saves and quits.
+`R` repeats the current sentence, `←` goes back to the previous one, `M` marks a sentence whose text
+you want changed, `Esc` saves and quits. After each sentence the studio checks, on your computer, that
+you read it as written; if not, a red strip tells you which words. Redo the flagged ones at the end with
+`python tools/present.py $VIDEO --review`. Use a USB or built-in microphone: Bluetooth ones sound like
+a phone call and often fail under WSL.
 
 **With your own app, in one go.** Read the script in order while the draft plays, leaving a short pause between sentences.
 Then let the studio clean the recording and match it to the beats:

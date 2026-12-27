@@ -47,7 +47,7 @@ fi
 conda run -n yt pip install -q -e . >/dev/null 2>&1 && ok "studio package (brand) installed"
 
 echo "4/4 Smoke test"
-if conda run -n yt python -c "import manim, pygame, yaml, brand" >/dev/null 2>&1; then
+if conda run -n yt python -c "import manim, pygame, yaml, sounddevice, brand" >/dev/null 2>&1; then
   ok "manim $(conda run -n yt manim --version 2>/dev/null | grep -o '[0-9][0-9.]*' | head -1), pygame, brand import fine"
 else
   fail "python imports failed: run  conda run -n yt python -c 'import brand'  to see why"

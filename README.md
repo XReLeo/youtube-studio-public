@@ -53,8 +53,8 @@ To work on someone else's video, ask them to invite you to its repo.
 
 ## 2. Install
 
-Supported: **Linux**, and **Windows through WSL2** (Ubuntu). macOS renders fine; voice
-recording with `present.py` is not supported there yet.
+Supported: **Linux**, and **Windows through WSL2** (Ubuntu). macOS renders fine, and
+`present.py` records there through Core Audio (new: tell us if something doesn't work).
 
 Prerequisites, once per machine:
 
@@ -154,6 +154,7 @@ amber bar while the animation is still running, and a mic level meter.
 | Space, →, PageDown, Enter, click | next beat (saves this one) |
 | ←, PageUp | redo the previous beat |
 | R | redo the current beat |
+| M | mark the beat (e.g. its text needs fixing); marks are listed at the end |
 | P | pause (the current beat restarts when you resume) |
 | F | fullscreen |
 | Esc | quit (beats already passed are saved) |
@@ -166,6 +167,28 @@ python tools/present.py videos_personal/NN-slug --resume          # first beat n
 python tools/present.py videos_personal/NN-slug --scene Storia    # one scene
 python tools/present.py videos_personal/NN-slug --from sto-12     # re-record from a beat on
 ```
+
+**Reading check.** After each take, the studio transcribes it on your computer (Whisper, nothing
+is uploaded) and compares it with the beat's text. If a word is missing, changed or repeated, a
+red strip names the beat and the words a few seconds later: press ← to redo it, or carry on.
+At the end it lists the flagged takes; redo just those with:
+
+```bash
+python tools/present.py videos_personal/NN-slug --review
+```
+
+Numbers and short words (articles, "di", "e") are not checked: recognition writes them in too
+many ways. The model (about 480 MB) downloads on first use. `--no-check` turns it off.
+
+**Microphone.** `present.py` records from the system's default input. To use another one:
+
+```bash
+python tools/present.py videos_personal/NN-slug --list-mics       # see them
+python tools/present.py videos_personal/NN-slug --mic "MV7"       # number or part of the name
+```
+
+It watches the microphone while you record: if the audio stops or arrives too slowly, it drops
+the takes that may be affected, starts a new recording and asks you to redo from there.
 
 Takes are saved in `audio/takes.<lang>.json` and `audio/takes/<lang>/*.wav`; a new take of
 a beat replaces the old one. Tips: use headphones, wait for the amber bar to end before
@@ -244,7 +267,8 @@ Making the brand switchable without a fork (a per-channel config) is planned, no
 | `tools/clone_videos.py [--owner X]` | clone or update every video repo you can access |
 | `tools/new_video.py NAME [--title T] [--topic T] [--for personal\|difa] [--owner X] [--no-github]` | new video + repo |
 | `tools/render.py VIDEO [--scene S] [--lang it\|en\|all] [--final] [-q l\|m\|h\|k] [--no-takes] [--no-drive]` | render |
-| `tools/present.py VIDEO [--lang L] [--scene S] [--from ID] [--resume] [--hq] [--mic SOURCE]` | record the voice |
+| `tools/present.py VIDEO [--lang L] [--scene S] [--from ID] [--resume] [--review] [--hq] [--mic M] [--list-mics] [--audio auto\|device\|pulse] [--no-check]` | record the voice |
+| `tools/readcheck.py TEXT TAKE.wav [--lang L]` | check one recording against its text |
 | `tools/voice_align.py VIDEO RECORDING [--lang L] [--dry-run] [--set BEAT=S] [--max-pause S] [--raw]` | match one long recording to the beats, cleaning it first |
 | `tools/voice_clean.py IN OUT [--tone T] [--noise-db D] [--pause-db D] [--lufs L]` | clean a voice recording |
 | `tools/music.py VIDEO [--lang L] [--seed N]` | compose calm background music that follows the voice |
@@ -258,9 +282,12 @@ Run any of them with `--help` for details.
 - **LaTeX errors when rendering formulas**: install the LaTeX packages listed in Install.
 - **Text in the wrong font**: re-run `./setup.sh`, then log out and in (font cache).
 - **`present.py`: no audio from the microphone**: on WSL2 the Windows microphone reaches
-  Linux through WSLg; check Windows *Settings → Privacy → Microphone* allows desktop apps,
-  then run `wsl --shutdown` in PowerShell and reopen. On Linux pick the source with
-  `--mic` (list them with `pactl list short sources`).
+  Linux through WSLg, which uses Windows' *default* input device; check Windows *Settings →
+  Privacy → Microphone* allows desktop apps, then run `wsl --shutdown` in PowerShell and reopen.
+  Elsewhere, see `--list-mics` and pick one with `--mic`.
+- **`present.py`: "Microphone problem (audio arriving at 73% of its speed)"**: typical of a
+  Bluetooth microphone through WSLg. Use a USB or built-in microphone, or record in a Windows
+  app and use `voice_align.py`. Bluetooth microphones also record at phone quality.
 - **`present.py`: "clip doesn't match the last cue file"**: re-render the draft of that
   scene, as the message says.
 - **`[studio] ... is made with studio X, this is Y`**: the video was made with another
