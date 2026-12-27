@@ -239,12 +239,17 @@ def load_beats(vdir: Path, meta: dict, lang: str, hq: bool) -> list[dict]:
                      f"{' --final' if hq else ''} --lang {lang}")
         d = json.loads(cf.read_text(encoding="utf-8"))
         fps, dur = probe(clip)
-        if abs(dur - d["duration"]) > 0.5:
+        # Each animation is rendered as whole frames, so a clip with many short animations runs
+        # a little longer than its cues (about 0.3% at 15 fps). Small gaps: stretch the cues to
+        # the clip. Large gaps: the clip is from another render.
+        if abs(dur - d["duration"]) > max(0.5, 0.02 * d["duration"]):
             sys.exit(f"scene {s}: the {res} clip ({dur:.1f}s) doesn't match the last cue file "
                      f"({d['duration']:.1f}s). Re-render it: python tools/render.py "
                      f"{rel(vdir)} --scene {s}{' --final' if hq else ''} --lang {lang}")
+        k = dur / d["duration"] if d["duration"] else 1.0
         for c in d["cues"]:
-            beats.append({**c, "scene": s, "clip": clip, "fps": fps,
+            beats.append({**c, "start": c["start"] * k, "duration": c["duration"] * k,
+                          "scene": s, "clip": clip, "fps": fps,
                           "text": " ".join(str(c.get("text") or "").split())})
     return beats
 
